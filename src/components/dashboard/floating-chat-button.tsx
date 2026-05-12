@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   Bot,
@@ -12,17 +12,14 @@ import {
   ShieldCheck,
   Sparkles,
   UserRound,
-  X
+  X,
+  Maximize2,
+  Minimize2
 } from "lucide-react";
-import { machines, priorityAlerts, failurePredictions, maintenanceSchedule } from "@/data/dashboard-data";
+
 import { cn } from "@/lib/utils";
 import { notify } from "@/components/dashboard/toast-host";
-
-type Message = {
-  id: number;
-  role: "assistant" | "user";
-  text: string;
-};
+import { useChat } from "ai/react";
 
 const quickPrompts = [
   "Plant summary",
@@ -31,77 +28,55 @@ const quickPrompts = [
   "Next maintenance"
 ];
 
-const initialMessages: Message[] = [
-  {
-    id: 1,
-    role: "assistant",
-    text: "Welcome to CubeAI Copilot. I can help with machine health, alerts, RUL predictions, failure codes, and maintenance actions."
-  }
-];
-
 export function FloatingChatButton() {
   const [open, setOpen] = useState(false);
-  const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<Message[]>(initialMessages);
-  const [typing, setTyping] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  const { messages, input, handleInputChange, handleSubmit, setMessages, isLoading, append } = useChat({
+    initialMessages: [
+      {
+        id: "1",
+        role: "assistant",
+        content: "Welcome to CubeAI Copilot. I can help with machine health, alerts, RUL predictions, failure codes, and maintenance actions. I am now powered by real AI!"
+      }
+    ]
+  });
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
-  }, [messages, typing, open]);
-
-  function submitQuestion(question: string) {
-    const trimmed = question.trim();
-    if (!trimmed) return;
-
-    setMessages((items) => [
-      ...items,
-      {
-        id: Date.now(),
-        role: "user",
-        text: trimmed
-      }
-    ]);
-    setInput("");
-    setTyping(true);
-
-    window.setTimeout(() => {
-      setTyping(false);
-      setMessages((items) => [
-        ...items,
-        {
-          id: Date.now() + 1,
-          role: "assistant",
-          text: buildAnswer(trimmed)
-        }
-      ]);
-    }, 520);
-  }
-
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    submitQuestion(input);
-  }
+  }, [messages, isLoading, open]);
 
   function handleReport() {
-    notify("Copilot report generated", "A plant health summary was prepared from the current dashboard data.");
-    submitQuestion("Generate report");
+    notify("Copilot report generated", "A plant health summary is being prepared by AI.");
+    append({ role: "user", content: "Please generate a brief maintenance report." });
   }
 
   return (
-    <div className="fixed bottom-4 right-4 z-[55] sm:bottom-6 sm:right-6">
+    <>
       <AnimatePresence>
         {open ? (
-          <motion.section
-            className="mb-4 flex h-[min(640px,calc(100vh-108px))] w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[26px] border border-slate-200 bg-white shadow-[0_28px_90px_rgba(15,23,42,0.22)] sm:w-[420px]"
-            initial={{ opacity: 0, y: 18, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 18, scale: 0.96 }}
-            transition={{ type: "spring", stiffness: 260, damping: 28 }}
-            role="dialog"
-            aria-label="CubeAI Copilot"
-          >
-            <div className="h-1.5 bg-gradient-to-r from-[#1F5BFF] via-[#24A7FF] to-[#56D6FF]" />
+          <>
+            <motion.div
+              className="fixed inset-0 z-[60] bg-transparent"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setOpen(false)}
+            />
+            <motion.section
+              className={cn(
+                "fixed inset-y-0 right-0 z-[60] m-0 flex h-full w-full flex-col overflow-hidden rounded-none border-l border-slate-200 bg-white p-0 shadow-[0_28px_90px_rgba(15,23,42,0.22)] transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]",
+                !isExpanded && "sm:w-[420px]"
+              )}
+              initial={{ opacity: 0, x: "100%" }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: "100%" }}
+              transition={{ type: "spring", stiffness: 300, damping: 30 }}
+              role="dialog"
+              aria-label="CubeAI Copilot"
+            >
+              <div className="h-1.5 bg-gradient-to-r from-[#1F5BFF] via-[#24A7FF] to-[#56D6FF]" />
 
             <header className="border-b border-slate-100 bg-white px-5 py-4">
               <div className="flex items-start justify-between gap-4">
@@ -121,14 +96,24 @@ export function FloatingChatButton() {
                 <div className="flex gap-2">
                   <button
                     className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-blue-700"
-                    onClick={() => setMessages(initialMessages)}
+                    onClick={() => setIsExpanded((v) => !v)}
+                    aria-label={isExpanded ? "Minimize chat" : "Maximize chat"}
+                  >
+                    {isExpanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                  </button>
+                  <button
+                    className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-blue-700"
+                    onClick={() => setMessages([{ id: "1", role: "assistant", content: "Welcome to CubeAI Copilot. Let's restart our conversation." }])}
                     aria-label="Reset chat"
                   >
                     <RotateCcw className="h-4 w-4" />
                   </button>
                   <button
                     className="grid h-9 w-9 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:bg-slate-50 hover:text-slate-950"
-                    onClick={() => setOpen(false)}
+                    onClick={() => {
+                      setOpen(false);
+                      setIsExpanded(false);
+                    }}
                     aria-label="Close chat"
                   >
                     <X className="h-4 w-4" />
@@ -167,7 +152,7 @@ export function FloatingChatButton() {
                         : "rounded-2xl rounded-tl-md border border-slate-200 bg-white text-slate-700"
                     )}
                   >
-                    {message.text}
+                    {message.content}
                   </div>
                   {message.role === "user" ? (
                     <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-slate-200 text-slate-600">
@@ -176,7 +161,7 @@ export function FloatingChatButton() {
                   ) : null}
                 </div>
               ))}
-              {typing ? (
+              {isLoading && messages[messages.length - 1]?.role === "user" ? (
                 <div className="flex gap-3">
                   <div className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-blue-700 shadow-sm ring-1 ring-blue-100">
                     <Bot className="h-4 w-4" />
@@ -198,7 +183,7 @@ export function FloatingChatButton() {
                   <button
                     key={prompt}
                     className="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-left text-xs font-bold text-slate-600 transition hover:border-blue-200 hover:bg-blue-50 hover:text-blue-700"
-                    onClick={() => submitQuestion(prompt)}
+                    onClick={() => append({ role: "user", content: prompt })}
                   >
                     {prompt}
                   </button>
@@ -209,7 +194,7 @@ export function FloatingChatButton() {
                   <Sparkles className="h-4 w-4 shrink-0 text-blue-600" />
                   <input
                     value={input}
-                    onChange={(event) => setInput(event.target.value)}
+                    onChange={handleInputChange}
                     placeholder="Ask about machines, alerts, RUL..."
                     className="min-w-0 flex-1 bg-transparent text-sm font-semibold text-slate-800 outline-none placeholder:text-slate-400"
                   />
@@ -227,10 +212,11 @@ export function FloatingChatButton() {
               </p>
             </footer>
           </motion.section>
+          </>
         ) : null}
       </AnimatePresence>
 
-      <div className="flex justify-end">
+      <div className="fixed bottom-4 right-4 z-[55] sm:bottom-6 sm:right-6">
         <motion.button
           className="group flex min-h-[64px] items-center gap-3 rounded-full border border-blue-200 bg-white px-3 py-2 text-slate-950 shadow-[0_18px_45px_rgba(37,99,235,0.25)] ring-4 ring-white/95 transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-[0_24px_60px_rgba(37,99,235,0.32)] focus:outline-none focus:ring-4 focus:ring-blue-200 sm:min-w-[228px] sm:px-4"
           animate={open ? { y: 0 } : { y: [0, -3, 0] }}
@@ -250,55 +236,8 @@ export function FloatingChatButton() {
           </span>
         </motion.button>
       </div>
-    </div>
+    </>
   );
 }
 
-function buildAnswer(question: string) {
-  const text = question.toLowerCase();
-  const machine = findMachine(text);
 
-  if (text.includes("report") || text.includes("summary") || text.includes("plant")) {
-    const critical = machines.filter((item) => item.status === "Critical");
-    const warning = machines.filter((item) => item.status === "Warning");
-    return `Plant summary: ${machines.length} machines monitored. ${critical.length} critical, ${warning.length} warning, and ${machines.length - critical.length - warning.length} good. Highest priority is ${critical[0]?.id || "none"} because of vibration and low RUL. Recommended action: inspect bearings, reduce load, and keep the next maintenance slot active.`;
-  }
-
-  if (text.includes("alert")) {
-    return priorityAlerts
-      .map((alert) => `${alert.severity}: ${alert.machine} - ${alert.description} (${alert.time})`)
-      .join("\n");
-  }
-
-  if (text.includes("maintenance") || text.includes("schedule") || text.includes("next")) {
-    const next = maintenanceSchedule[0];
-    return `Next maintenance: ${next.machine}, ${next.type}, ${next.date} ${next.window}. Assigned engineer: ${next.engineer}. I recommend keeping this slot because current predictions show the shortest RUL on Machine 03.`;
-  }
-
-  if (text.includes("rul") || text.includes("failure") || text.includes("prediction")) {
-    const prediction = machine
-      ? failurePredictions.find((item) => item.machine === machine.id)
-      : failurePredictions[0];
-    if (!prediction) return "No failure prediction is currently active for that machine. Continue monitoring RUL trend and alert thresholds.";
-    return `${prediction.machine} has predicted failure code ${prediction.code}, estimated time ${prediction.eta}, and ${prediction.confidence}% confidence. Suggested action: schedule inspection before the ETA and verify vibration, temperature, and load signals.`;
-  }
-
-  if (text.includes("critical") || text.includes("why") || text.includes("issue") || text.includes("machine")) {
-    const target = machine || [...machines].sort((a, b) => a.health - b.health)[0];
-    const cause = target.status === "Critical" ? "high vibration, elevated load, and short remaining useful life" : "moderate degradation trend versus learned baseline";
-    return `${target.id} is at ${target.health}/100 health with ${target.rul} RUL. Main reason: ${cause}. Recommended action: reduce load, inspect rotating components, validate sensor readings, and assign ${target.engineer} for follow-up.`;
-  }
-
-  if (text.includes("energy") || text.includes("loss")) {
-    return "Production loss is 8.2%, down 15% versus the last 7 days. The biggest avoidable energy risk is running machines in warning or critical state; prioritize Machine 03 and Machine 07 to reduce load-related waste.";
-  }
-
-  return "I can help with machine health, current alerts, RUL predictions, maintenance schedules, failure codes, and plant summaries. Try asking: Why is Machine 03 critical?";
-}
-
-function findMachine(text: string) {
-  const idMatch = text.match(/machine\s*0?(\d+)|m\s*0?(\d+)/);
-  if (!idMatch) return null;
-  const id = idMatch[1] || idMatch[2];
-  return machines.find((machine) => machine.id.endsWith(id.padStart(2, "0"))) || null;
-}
